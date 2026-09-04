@@ -16,6 +16,7 @@ var lineRegex = regexp.MustCompile(`^[a-zA-Z0-9_]{1,36}$`)
 var phoneRegex = regexp.MustCompile(`^((\+[0-9]{7,15})|([a-z0-9]{1,64}))$`) // E164 or short code or sender ID
 var twitterHandleRegex = regexp.MustCompile(`^[a-zA-Z0-9_]{1,15}$`)
 var webchatRegex = regexp.MustCompile(`^[a-zA-Z0-9]{24}(:[^\s@]+@[^\s@]+)?$`)
+var whatsAppBSUIDRegex = regexp.MustCompile(`^[A-Z]{2}\.[a-zA-Z0-9]{1,128}$`)
 
 const (
 	// FacebookRefPrefix is prefix used for facebook referral URNs
@@ -200,8 +201,25 @@ var WeChat = &Scheme{
 	Name:   "WeChat",
 }
 
+func normalizeBSUID(path string) string {
+	if dot := strings.IndexByte(path, '.'); dot == 2 {
+		return strings.ToUpper(path[:dot]) + path[dot:]
+	}
+	return path
+}
+
 var WhatsApp = &Scheme{
-	Prefix:   "whatsapp",
-	Name:     "WhatsApp",
-	Validate: func(path string) bool { return allDigitsRegex.MatchString(path) },
+	Prefix:    "whatsapp",
+	Name:      "WhatsApp",
+	Normalize: normalizeBSUID,
+	// a WhatsApp identity is either a phone number (all digits) or a business-scoped user ID (CC.ALPHANUMERIC)
+	Validate: func(path string) bool {
+		return allDigitsRegex.MatchString(path) || whatsAppBSUIDRegex.MatchString(path)
+	},
+}
+
+// IsWhatsAppBSUID reports whether the URN is a WhatsApp business-scoped user ID, i.e. a whatsapp URN whose path
+// is in the CC.ALPHANUMERIC form rather than a phone number.
+func IsWhatsAppBSUID(u URN) bool {
+	return u.Scheme() == WhatsApp.Prefix && whatsAppBSUIDRegex.MatchString(u.Path())
 }
